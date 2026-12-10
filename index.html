@@ -201,4 +201,91 @@ async function init(){
  load();
  try{downloads=await claude.use("downloads")}catch(e){downloads=null}}
 init();
+</script>
+<style>
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+@media (max-width:700px){
+ table.kartu{min-width:0}
+ table.kartu,table.kartu tbody,table.kartu tr,table.kartu td{display:block;width:100%}
+ table.kartu tr:first-child{display:none}
+ table.kartu tr{border:1px solid var(--bd);border-radius:8px;padding:6px;margin-bottom:10px}
+ table.kartu td{border:0;white-space:normal}
+ table.kartu td[data-l]:not([data-l=""])::before{content:attr(data-l);display:block;font-size:12px;font-weight:400;color:var(--mu)}
+}
+</style>
+<script>
+(()=>{
+// Simpan langsung, agar isian tidak hilang saat cepat ganti bulan
+save=()=>{try{localStorage.setItem("agenda:"+ym,JSON.stringify(S));setStat("Tersimpan ✓")}catch(e){setStat("Gagal menyimpan",1)}};
+addEventListener("pagehide",saveLib);
+
+const renderLama=render;
+render=()=>{
+ renderLama();
+ document.querySelectorAll("#view table").forEach(t=>{
+  const h=[...t.rows[0].cells].map(c=>c.textContent);
+  if(h.length<4)return;
+  t.classList.add("kartu");
+  [...t.rows].slice(1).forEach(r=>[...r.cells].forEach((c,i)=>c.dataset.l=h[i]));
+ });
+ const add=document.querySelector('[data-add="jadwal"]');
+ if(add)add.insertAdjacentHTML("afterend",' <button class="b" data-hitung>Hitung pertemuan dari kalender</button>');
+};
+
+const bar=document.createElement("div");
+bar.className="tools";
+bar.innerHTML='<button class="b" data-cadang>Cadangkan data</button><button class="b" data-pulih>Pulihkan data</button><input type="file" accept=".json,application/json" hidden>';
+$("nav").before(bar);
+const file=bar.querySelector("input");
+
+async function cadangkan(){
+ const d={};
+ for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith("agenda:"))d[k]=localStorage.getItem(k)}
+ const blob=new Blob([JSON.stringify(d)],{type:"application/json"}),nama="cadangan-agenda-"+todayISO()+".json";
+ try{
+  if(downloads)await downloads.save({filename:nama,data:blob});
+  else{const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=nama;a.click()}
+ }catch(e){setStat("Cadangan tidak terunduh",1)}
+}
+file.onchange=async()=>{
+ try{
+  const d=JSON.parse(await file.files[0].text());
+  const isi=Object.entries(d).filter(([k,v])=>k.startsWith("agenda:")&&typeof v==="string");
+  if(!isi.length)throw 0;
+  isi.forEach(([k,v])=>{if(k!=="agenda:logo")JSON.parse(v);localStorage.setItem(k,v)});
+  libur=JSON.parse(localStorage.getItem("agenda:libur")||"[]");
+  logoId=localStorage.getItem("agenda:logo");renderLogo();load();setStat("Data dipulihkan ✓");
+ }catch(e){setStat("Berkas cadangan tidak dapat dibaca",1)}
+ file.value="";
+};
+
+// Hapus baris perlu dua kali klik
+addEventListener("click",e=>{
+ const b=e.target.closest("button");if(!b)return;
+ const d=b.dataset;
+ if((d.del!==undefined||d.dl!==undefined)&&!d.yakin){
+  e.stopPropagation();d.yakin=1;b.textContent="Hapus?";
+  setTimeout(()=>{delete d.yakin;b.textContent="✕"},3000);
+ }
+ else if(d.cadang!==undefined)cadangkan();
+ else if(d.pulih!==undefined)file.click();
+ else if(d.hitung!==undefined){
+  const lib=new Set(libur.map(l=>l.tgl));
+  S.jadwal.forEach(r=>{const h=HARI.indexOf(r.hari)+1;
+   if(h)r.pert=monthDays().filter(x=>x.dow===h&&!lib.has(x.iso)).length});
+  save();render();
+ }
+},true);
+
+// Jumlah hadir terisi otomatis dari siswa dikurangi sakit, izin, alpa
+document.addEventListener("input",e=>{
+ const {sec,i,k}=e.target.dataset;
+ if(sec!=="jur"||!["jml","s","i","a"].includes(k))return;
+ const r=S.jur[i];
+ r.h=r.jml?String(Math.max(0,num(r.jml)-num(r.s)-num(r.i)-num(r.a))):"";
+ document.querySelector(`[data-sec="jur"][data-i="${i}"][data-k="h"]`).value=r.h;
+ calc();save();
+});
+render();
+})();
 </script></body></html>
